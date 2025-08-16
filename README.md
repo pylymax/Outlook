@@ -1,30 +1,7 @@
-# Outlook
-
-*Automatically synced with your [v0.dev](https://v0.dev) deployments*
-
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/b1urr8s-projects/v0-crypto-dashboard)
-[![Built with v0](https://img.shields.io/badge/Built%20with-v0.dev-black?style=for-the-badge)](https://v0.dev/chat/projects/Bm4DJj9Hgm9)
-
 ## Overview
 
-This repository will stay in sync with your deployed chats on [v0.dev](https://v0.dev).
-Any changes you make to your deployed app will be automatically pushed to this repository from [v0.dev](https://v0.dev).
+offers a comprehensive dashboard that provides both macroeconomic indicators and in-depth company fundamentals. Designed to help long-term value investors, it highlights key metrics to identify market tailwinds and headwinds while offering critical insights into individual company performance. A minimalist approach ensures that you have all the information you need, without the clutter. Design and implementaion borrowed from apple's design philoshophy
 
 ## Deployment
 
-Your project is live at:
-
-**[https://vercel.com/b1urr8s-projects/v0-crypto-dashboard](https://vercel.com/b1urr8s-projects/v0-crypto-dashboard)**
-
-## Build your app
-
-Continue building your app on:
-
-**[https://v0.dev/chat/projects/Bm4DJj9Hgm9](https://v0.dev/chat/projects/Bm4DJj9Hgm9)**
-
-## How It Works
-
-1. Create and modify your project using [v0.dev](https://v0.dev)
-2. Deploy your chats from the v0 interface
-3. Changes are automatically pushed to this repository
-4. Vercel deploys the latest version from this repository
+outlookpy.vercel.app
