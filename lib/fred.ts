@@ -62,3 +62,19 @@ export async function tryFredSeries(
   }
   return []
 }
+
+export async function getFredLatest(
+  seriesId: string,
+  params: Record<string, string | number | undefined> = {},
+): Promise<FredObservation | null> {
+  try {
+    const observations = await getFredObservations(seriesId, {
+      ...params,
+      limit: 1,
+      sort_order: "desc",
+    })
+    return observations.length > 0 ? observations[0] : null
+  } catch {
+    return null
+  }
+}

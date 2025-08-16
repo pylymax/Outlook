@@ -84,6 +84,28 @@ export function rollingCorrelation(
   return result
 }
 
+export function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value))
+}
+
+export function mapTo01(value: number, min: number, max: number): number {
+  if (min === max) return 0.5
+  return clamp01((value - min) / (max - min))
+}
+
+export function rollingSMA(data: number[], window: number): number[] {
+  if (window <= 0 || data.length === 0) return []
+
+  const result: number[] = []
+  for (let i = 0; i < data.length; i++) {
+    const start = Math.max(0, i - window + 1)
+    const slice = data.slice(start, i + 1)
+    const sum = slice.reduce((acc, val) => acc + val, 0)
+    result.push(sum / slice.length)
+  }
+  return result
+}
+
 function mean(xs: number[]): number {
   return xs.reduce((a, b) => a + b, 0) / xs.length
 }
