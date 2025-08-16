@@ -137,11 +137,6 @@ const navigationCategories = [
         href: "/equity-performance",
         icon: LineChart,
       },
-      {
-        label: "VIX (Volatility Index)",
-        href: "/vix",
-        icon: Gauge,
-      },
     ],
   },
   {
