@@ -8,3 +8,6 @@ offers a comprehensive dashboard that provides both macroeconomic indicators and
 ## Deployment
 
 outlookpy.vercel.app
+
+
+This platform leverages data from trusted sources such as the FRED API and Yahoo Finance (yfinance) to provide accurate macroeconomic indicators and company fundamentals. Please note that this tool is intended for personal use and investment analysis only, and is not for commercial purposes.
