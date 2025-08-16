@@ -1,24 +1,18 @@
-import "@/styles/globals.css"
-import { Inter } from "next/font/google"
-import { SidebarProvider } from "@/components/ui/sidebar"
 import type React from "react"
+import { CountryProvider } from "@/context/country-context"
+import { LayoutContent } from "./client-layout"
 
-const inter = Inter({ subsets: ["latin"] })
-
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body className={inter.className}>
-        <SidebarProvider>{children}</SidebarProvider>
-      </body>
-    </html>
+    <CountryProvider>
+      <LayoutContent>{children}</LayoutContent>
+    </CountryProvider>
   )
 }
 
+
+import './globals.css'
+
 export const metadata = {
-      generator: 'v0.dev'
+      generator: 'v0.app'
     };

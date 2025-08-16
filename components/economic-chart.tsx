@@ -15,7 +15,23 @@ import {
 } from "recharts"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import * as ss from "simple-statistics" // Import simple-statistics
+import { cn } from "@/lib/utils"
+
+// Simple linear regression implementation
+function linearRegression(data: [number, number][]): { slope: number; intercept: number } {
+  const n = data.length
+  if (n < 2) return { slope: 0, intercept: 0 }
+
+  const sumX = data.reduce((sum, [x]) => sum + x, 0)
+  const sumY = data.reduce((sum, [, y]) => sum + y, 0)
+  const sumXY = data.reduce((sum, [x, y]) => sum + x * y, 0)
+  const sumXX = data.reduce((sum, [x]) => sum + x * x, 0)
+
+  const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX)
+  const intercept = (sumY - slope * sumX) / n
+
+  return { slope, intercept }
+}
 
 interface DataPoint {
   date: string
@@ -41,25 +57,51 @@ interface EconomicChartProps {
   title: string
   unit: string
   description: string
+  country: "us" | "ca"
 }
 
-export function EconomicChart({ series, title, unit, description }: EconomicChartProps) {
+// Mapping of generic series names to FRED series IDs for US and Canada
+const FRED_SERIES_MAP: Record<string, { us: string; ca: string }> = {
+  FEDFUNDS: { us: "FEDFUNDS", ca: "IRSTCI01CAM156N" },
+  UNRATE: { us: "UNRATE", ca: "LRHUTTTTCAM156S" },
+  CPIAUCSL: { us: "CPIAUCSL", ca: "CPALTT01CAM659N" },
+  GDP: { us: "GDP", ca: "NAEXKP01CAQ189S" },
+  DGS10: { us: "DGS10", ca: "IRLTLT01CAM156N" },
+  M2SL: { us: "M2SL", ca: "MANMM101CAM189S" },
+}
+
+export function EconomicChart({ series, title, unit, description, country }: EconomicChartProps) {
   const [data, setData] = useState<DataPoint[]>([])
   const [chartData, setChartData] = useState<ChartDataPoint[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [chartType, setChartType] = useState<"dots" | "line">("dots")
   const [timeframe, setTimeframe] = useState(5)
 
-  const fetchFredData = async (series: string, startDate: string, endDate: string): Promise<FredObservation[]> => {
-    const url = `/api/fred?series=${series}&start=${startDate}&end=${endDate}`
+  const fetchFredData = async (
+    fredSeriesId: string,
+    startDate: string,
+    endDate: string,
+  ): Promise<FredObservation[]> => {
+    const url = `/api/fred?series=${fredSeriesId}&start=${startDate}&end=${endDate}`
     try {
       const response = await fetch(url)
-      if (!response.ok) throw new Error(`API request failed: ${response.status}`)
+      if (!response.ok) {
+        const errorData = await response.json()
+        console.error(`FRED API request failed for series ${fredSeriesId} (URL: ${url}):`, errorData)
+        throw new Error(`API request failed: ${response.status} - ${errorData.error || "Unknown error"}`)
+      }
       const data = await response.json()
+      if (!data.observations || data.observations.length === 0) {
+        console.warn(
+          `No observations found for FRED series ${fredSeriesId} (URL: ${url}) for period ${startDate} to ${endDate}.`,
+        )
+        throw new Error(`No data available for series: ${fredSeriesId}`)
+      }
       return data.observations || []
     } catch (error) {
-      console.error("Error fetching FRED data:", error)
-      return []
+      console.error(`Error fetching FRED data for ${fredSeriesId}:`, error)
+      throw error
     }
   }
 
@@ -75,9 +117,8 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
     const recentHistorical = historicalData.slice(-regressionWindow)
 
     if (recentHistorical.length < 2) {
-      // Not enough data for regression, fall back to simple last point extension or no projection
+      // Not enough data for regression, fall back to simple last point extension
       if (recentHistorical.length === 1) {
-        // If only one point, project it flat
         for (let i = 1; i <= 24; i++) {
           const projectionDate = new Date(lastDate)
           projectionDate.setMonth(projectionDate.getMonth() + i)
@@ -92,28 +133,22 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
       return projections
     }
 
-    // Prepare data for simple-statistics linear regression
-    // simple-statistics expects an array of [x, y] pairs
-    const regressionData = recentHistorical.map((point, index) => [index, point.value])
+    const regressionData: [number, number][] = recentHistorical.map((point, index) => [index, point.value])
+    const { slope, intercept } = linearRegression(regressionData)
 
-    // Calculate linear regression using simple-statistics
-    const regression = ss.linearRegression(regressionData)
-    const predict = ss.linearRegressionLine(regression)
-
-    // Project forward for 60 months (5 years)
-    for (let i = 1; i <= 60; i++) {
+    // Project forward for 24 months (2 years)
+    for (let i = 1; i <= 24; i++) {
       const projectionDate = new Date(lastDate)
       projectionDate.setMonth(projectionDate.getMonth() + i)
 
-      // The 'x' value for prediction continues from the last index of recentHistorical
       const xValueForPrediction = regressionWindow - 1 + i
-      const projectedValue = predict(xValueForPrediction)
+      const projectedValue = slope * xValueForPrediction + intercept
 
       // Add some random noise for a more natural look, but keep it within reasonable bounds
       const noise = (Math.random() - 0.5) * Math.abs(projectedValue) * 0.02
       projections.push({
         date: projectionDate.toISOString().split("T")[0],
-        value: Math.max(0, projectedValue + noise), // Ensure value doesn't go below zero
+        value: Math.max(0, projectedValue + noise),
         timestamp: projectionDate.getTime(),
         isProjection: true,
       })
@@ -162,13 +197,21 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
   useEffect(() => {
     const loadData = async () => {
       setLoading(true)
+      setError(null)
       const now = new Date()
       const endDate = now.toISOString().split("T")[0]
       const start = new Date(new Date().setFullYear(now.getFullYear() - timeframe))
       const startDate = start.toISOString().split("T")[0]
 
+      // Get the correct FRED series ID based on the selected country
+      const fredSeriesId = FRED_SERIES_MAP[series]?.[country] || series
+
       try {
-        const observations = await fetchFredData(series, startDate, endDate)
+        const observations = await fetchFredData(fredSeriesId, startDate, endDate)
+
+        if (!observations || observations.length === 0) {
+          throw new Error(`No data available for series ${fredSeriesId}`)
+        }
 
         const historicalData: DataPoint[] = observations
           .filter((obs) => obs.value !== "." && !isNaN(Number.parseFloat(obs.value)))
@@ -180,6 +223,10 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
           }))
           .sort((a, b) => a.timestamp - b.timestamp)
 
+        if (historicalData.length === 0) {
+          throw new Error(`No valid data points found for series ${fredSeriesId}`)
+        }
+
         const projections = generateProjections(historicalData)
         const allData = [...historicalData, ...projections]
         const preparedChartData = prepareChartData(historicalData, projections)
@@ -188,12 +235,13 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
         setChartData(preparedChartData)
       } catch (error) {
         console.error("Error loading data:", error)
+        setError(error instanceof Error ? error.message : "Unknown error occurred")
       } finally {
         setLoading(false)
       }
     }
     loadData()
-  }, [series, timeframe])
+  }, [series, timeframe, country])
 
   const historicalData = data.filter((d) => !d.isProjection)
   const projectionData = data.filter((d) => d.isProjection)
@@ -213,14 +261,14 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
       const isProjection = payload[0].dataKey === "projection"
 
       return (
-        <div className="rounded-lg border bg-background p-3 shadow-lg text-sm">
+        <div className="rounded-lg border bg-white p-3 shadow-lg text-sm text-black">
           <p className="font-bold mb-2">
             {new Date(data.date).toLocaleDateString("en-US", { year: "numeric", month: "long" })}
           </p>
-          <p className={isProjection ? "text-green-400" : "text-blue-400"}>
-            <span className="text-muted-foreground">{title}:</span> {value.toFixed(2)} {unit}
+          <p className={isProjection ? "text-green-600" : "text-blue-600"}>
+            <span className="text-gray-600">{title}:</span> {value.toFixed(2)} {unit}
           </p>
-          {isProjection && <p className="text-xs text-muted-foreground mt-1">Projected</p>}
+          {isProjection && <p className="text-xs text-gray-500 mt-1">Projected</p>}
         </div>
       )
     }
@@ -268,7 +316,7 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
       )
     }
     return (
-      <ScatterChart margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+      <ScatterChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255, 255, 255, 0.1)" />
         <XAxis
           type="number"
@@ -293,6 +341,26 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
     )
   }
 
+  if (error) {
+    return (
+      <div className="flex h-full flex-col gap-6">
+        <div className="text-center">
+          <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">{title}</h2>
+          <p className="mt-2 text-lg leading-8 text-gray-400">{description}</p>
+        </div>
+        <Card className="p-6">
+          <div className="text-center">
+            <p className="text-red-400 mb-2">Error loading data</p>
+            <p className="text-sm text-muted-foreground">{error}</p>
+            <p className="text-xs text-muted-foreground mt-2">
+              {country === "ca" ? "Canadian data may not be available for this indicator" : "Please try again later"}
+            </p>
+          </div>
+        </Card>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full flex-col gap-6">
       <div className="text-center">
@@ -305,9 +373,10 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
           {[10, 5, 3, 2, 1].map((years) => (
             <Button
               key={years}
-              variant={timeframe === years ? "secondary" : "ghost"}
+              variant="ghost"
               onClick={() => setTimeframe(years)}
               size="sm"
+              className={cn("text-xs", timeframe === years ? "bg-white text-black" : "")}
             >
               {years}Y
             </Button>
@@ -316,17 +385,17 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
         <div className="flex items-center gap-2 rounded-lg bg-muted p-1">
           <Button
             size="sm"
-            variant={chartType === "dots" ? "secondary" : "ghost"}
+            variant="ghost"
             onClick={() => setChartType("dots")}
-            className="text-xs"
+            className={cn("text-xs", chartType === "dots" ? "bg-white text-black" : "")}
           >
             Dots
           </Button>
           <Button
             size="sm"
-            variant={chartType === "line" ? "secondary" : "ghost"}
+            variant="ghost"
             onClick={() => setChartType("line")}
-            className="text-xs"
+            className={cn("text-xs", chartType === "line" ? "bg-white text-black" : "")}
           >
             Line
           </Button>
@@ -382,11 +451,18 @@ export function EconomicChart({ series, title, unit, description }: EconomicChar
         </Card>
       </div>
 
-      <div className="flex-grow min-h-[500px]">
-        <Card className="h-full p-2">
+      <div className="flex-grow">
+        <Card className="h-[500px] p-2">
           {loading ? (
             <div className="flex h-full items-center justify-center">
               <p>Loading Chart Data...</p>
+            </div>
+          ) : error ? (
+            <div className="flex h-full items-center justify-center">
+              <div className="text-center">
+                <p className="text-red-400 mb-2">Chart Error</p>
+                <p className="text-sm text-muted-foreground">{error}</p>
+              </div>
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">

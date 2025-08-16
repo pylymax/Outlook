@@ -37,20 +37,41 @@ export async function GET(request: Request) {
     if (data["Error Message"]) {
       throw new Error(`Alpha Vantage API error: ${data["Error Message"]}`)
     }
+
     // If the free tier is rate-limited Alpha Vantage responds with
     // { "Note": "..."} or { "Information": "..." }. In that case we do **not**
     // want to throw – we just return an empty array so the client can fall
     // back to the FOMC projection model without crashing the page.
-    if (!Array.isArray(data.data)) {
-      console.warn("Alpha Vantage returned no usable data (probably rate-limit).")
+    if (data["Note"] || data["Information"]) {
+      console.warn("Alpha Vantage returned rate limit message:", data["Note"] || data["Information"])
       return NextResponse.json({ observations: [] }) // graceful empty payload
     }
 
-    // Alpha Vantage's FEDERAL_FUNDS_RATE returns an array of { date: "YYYY-MM-DD", value: "X.XX" }
-    const observations = data.data.map((item: { date: string; value: string }) => ({
-      date: item.date,
-      value: item.value,
-    }))
+    let observations = []
+
+    if (functionType === "FEDERAL_FUNDS_RATE") {
+      // FEDERAL_FUNDS_RATE returns data in the format: { "data": [...] }
+      if (data.data && Array.isArray(data.data)) {
+        observations = data.data.map((item: { date: string; value: string }) => ({
+          date: item.date,
+          value: item.value,
+        }))
+      } else {
+        console.warn("Alpha Vantage FEDERAL_FUNDS_RATE returned unexpected format:", data)
+        return NextResponse.json({ observations: [] })
+      }
+    } else {
+      // Handle other function types that might have different formats
+      if (Array.isArray(data.data)) {
+        observations = data.data.map((item: { date: string; value: string }) => ({
+          date: item.date,
+          value: item.value,
+        }))
+      } else {
+        console.warn("Alpha Vantage returned no usable data or unexpected format.")
+        return NextResponse.json({ observations: [] })
+      }
+    }
 
     return NextResponse.json({ observations })
   } catch (error) {

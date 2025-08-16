@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
-// Import the Send icon from lucide-react
+import Link from "next/link"
 import { PanelLeft, Send } from "lucide-react"
+import { Slot } from "@radix-ui/react-slot"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -24,10 +25,24 @@ export function useSidebar() {
 }
 
 const SidebarProvider = ({ children }: { children: React.ReactNode }) => {
-  const [isCollapsed, setIsCollapsed] = React.useState(false)
+  // Load initial state from localStorage, default to false (expanded)
+  const [isCollapsed, setIsCollapsed] = React.useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("sidebar-collapsed")
+      return saved ? JSON.parse(saved) : false
+    }
+    return false
+  })
 
   const toggleSidebar = () => {
-    setIsCollapsed((prev) => !prev)
+    setIsCollapsed((prev: boolean) => {
+      const newState = !prev
+      // Persist state to localStorage
+      if (typeof window !== "undefined") {
+        localStorage.setItem("sidebar-collapsed", JSON.stringify(newState))
+      }
+      return newState
+    })
   }
 
   return (
@@ -43,7 +58,11 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivEle
     return (
       <div
         ref={ref}
-        className={cn("h-screen transition-all duration-300 ease-in-out", isCollapsed ? "w-16" : "w-64", className)}
+        className={cn(
+          "h-screen transition-all duration-300 ease-in-out bg-sidebar border-sidebar-border",
+          isCollapsed ? "w-16" : "w-64",
+          className,
+        )}
         {...props}
       />
     )
@@ -55,9 +74,9 @@ const SidebarHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTML
   ({ className, ...props }, ref) => {
     const { isCollapsed } = useSidebar()
     return (
-      <div ref={ref} className={cn("flex h-16 items-center border-b px-4", className)} {...props}>
-        <div className="flex items-center gap-2">
-          <Send className="h-6 w-6" />
+      <div ref={ref} className={cn("flex h-20 items-center border-b border-gray-800 px-4", className)} {...props}>
+        <div className="flex items-center gap-4">
+          <Send className="h-8 w-8" />
           {!isCollapsed && (
             <div className="flex flex-col items-start">
               <h1 className="text-xl font-bold">Outlook</h1>
@@ -110,23 +129,24 @@ const NavItem = React.forwardRef<
     label: string
     isActive?: boolean
   }
->(({ icon: Icon, label, isActive, className, ...props }, ref) => {
+>(({ icon: Icon, label, isActive, className, href, ...props }, ref) => {
   const { isCollapsed } = useSidebar()
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <a
+        <Link
+          href={href || "#"}
           ref={ref}
           className={cn(
-            "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-            isActive && "bg-primary text-primary-foreground",
+            "flex items-center gap-3 rounded-lg px-3 py-2 text-foreground transition-all hover:text-muted-foreground hover:bg-accent",
+            isActive && "bg-[hsl(var(--selected-bg))] text-[hsl(var(--background))]",
             className,
           )}
           {...props}
         >
           <Icon className="h-4 w-4" />
           {!isCollapsed && <span className="truncate">{label}</span>}
-        </a>
+        </Link>
       </TooltipTrigger>
       {isCollapsed && <TooltipContent side="right">{label}</TooltipContent>}
     </Tooltip>
@@ -134,4 +154,87 @@ const NavItem = React.forwardRef<
 })
 NavItem.displayName = "NavItem"
 
-export { SidebarProvider, Sidebar, SidebarHeader, SidebarContent, SidebarFooter, SidebarTrigger, NavItem }
+const SidebarGroup = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<"div">>(
+  ({ className, ...props }, ref) => <div ref={ref} className={cn("flex flex-col gap-1 py-1", className)} {...props} />,
+)
+SidebarGroup.displayName = "SidebarGroup"
+
+const SidebarGroupLabel = React.forwardRef<
+  React.ElementRef<typeof Slot>,
+  React.ComponentPropsWithoutRef<typeof Slot> & { asChild?: boolean }
+>(({ className, asChild = false, children, ...props }, ref) => {
+  const Comp = asChild ? Slot : "div"
+  const { isCollapsed } = useSidebar()
+
+  return (
+    <Comp
+      ref={ref}
+      className={cn(
+        "text-xs font-semibold uppercase tracking-wide text-muted-foreground px-3 py-2",
+        isCollapsed && "hidden",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </Comp>
+  )
+})
+SidebarGroupLabel.displayName = "SidebarGroupLabel"
+
+const SidebarGroupContent = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<"div">>(
+  ({ className, ...props }, ref) => <div ref={ref} className={cn("flex flex-col gap-1", className)} {...props} />,
+)
+SidebarGroupContent.displayName = "SidebarGroupContent"
+
+const SidebarMenu = React.forwardRef<HTMLUListElement, React.ComponentPropsWithoutRef<"ul">>(
+  ({ className, ...props }, ref) => <ul ref={ref} className={cn("flex flex-col gap-1", className)} {...props} />,
+)
+SidebarMenu.displayName = "SidebarMenu"
+
+const SidebarMenuItem = React.forwardRef<HTMLLIElement, React.ComponentPropsWithoutRef<"li">>(
+  ({ className, ...props }, ref) => (
+    <li ref={ref} className={cn("group rounded-lg overflow-hidden", className)} {...props} />
+  ),
+)
+SidebarMenuItem.displayName = "SidebarMenuItem"
+
+const SidebarMenuButton = React.forwardRef<
+  React.ElementRef<typeof Slot>,
+  React.ComponentPropsWithoutRef<typeof Slot> & { asChild?: boolean; isActive?: boolean }
+>(({ asChild = false, isActive = false, className, children, ...props }, ref) => {
+  const Comp = asChild ? Slot : "div"
+  const { isCollapsed } = useSidebar()
+
+  return (
+    <Comp
+      ref={ref}
+      className={cn(
+        "flex items-center gap-3 rounded-lg px-3 py-1 text-foreground transition-colors hover:bg-accent hover:text-muted-foreground",
+        isActive && "bg-[hsl(var(--selected-bg))] text-[hsl(var(--background))]",
+        isCollapsed && "!size-8 !p-2 justify-center",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </Comp>
+  )
+})
+SidebarMenuButton.displayName = "SidebarMenuButton"
+
+export {
+  SidebarProvider,
+  Sidebar,
+  SidebarHeader,
+  SidebarContent,
+  SidebarFooter,
+  SidebarTrigger,
+  NavItem,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarGroupContent,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
+}
