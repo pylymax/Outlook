@@ -7,8 +7,6 @@ offers a comprehensive dashboard that provides both macroeconomic indicators and
 
 This platform leverages data from trusted sources such as the FRED API and Yahoo Finance (yfinance) to provide accurate macroeconomic indicators and company fundamentals. Please note that this tool is intended for personal use and investment analysis only, and is not for commercial purposes.
 
-Thought for 3sAnalyzed codebase technologiesAnalyzed financial models and APIsBased on my comprehensive analysis of your economic indicators dashboard, here's a detailed breakdown of all the technical and financial skills demonstrated in this project:
-
 ## **Engineering/Technical Skills**
 
 ### **Frontend Development**
